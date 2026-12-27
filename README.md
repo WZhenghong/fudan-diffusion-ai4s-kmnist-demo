@@ -2,7 +2,7 @@
 
 > **作者**：王正弘（学号：`23111520056`） ｜ **课程**：Fudan Diffusion AI4S（Diffusion Demo / Project #1）
 
-本项目面向 **Fudan Diffusion AI4S** 课程的 **Diffusion Demo (Project #1)** 实作任务，基于日本江户古籍草书变体假名数据集 **Kuzushiji-MNIST (KMNIST, $28 \times 28$)**，从零实现了完整的条件高斯扩散模型训练、快速采样与多维控制推理框架。
+本项目面向 **Fudan Diffusion AI4S** 课程的 **Diffusion Demo (Project #1)** 实践任务，基于日本江户古籍草书变体假名数据集 **Kuzushiji-MNIST (KMNIST, $28 \times 28$)**，从零实现了完整的条件高斯扩散模型训练、快速采样与多维控制推理框架。
 
 ## 项目核心亮点
 
@@ -33,14 +33,14 @@
 ├── sample.py                       # 独立推理入口（支持 grid / interpolate / inpaint 三模式）
 ├── run_experiments.py              # 一键复现技术报告全部 4 组实验与 6 张高清图表
 ├── weights/
-│   └── kmnist_ddpm_best.pth        # 【提交物 2】本机自训主力模型权重 (7.3 MB)
+│   └── kmnist_ddpm_best.pth        # 本机自训主力模型权重 (7.3 MB)
 ├── outputs/
 │   ├── figures/                    # 技术报告引用的全部高分辨率实验图表
 │   └── metrics.json                # 各组消融、采样与修复实验的完整定量数据
 └── report/
     ├── main.tex                    # LaTeX 源码（xelatex + ctex）
     ├── arch_tikz.tex               # ConditionalUnet 矢量架构图源码
-    └── Demo_Technical_Report.pdf   # 【提交物 3】最终 PDF 技术报告
+    └── Demo_Technical_Report.pdf   # 最终 PDF 技术报告
 ```
 
 ---
