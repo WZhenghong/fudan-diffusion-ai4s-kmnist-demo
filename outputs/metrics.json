@@ -1,0 +1,283 @@
+{
+  "device": "mps",
+  "evaluator": {
+    "test_acc": 96.45,
+    "real_vs_real_fkd": 0.0758418416907034
+  },
+  "exp1_main": {
+    "epochs": 25,
+    "schedule": "cosine",
+    "timesteps": 500,
+    "n_feat": 64,
+    "num_params": 1918657,
+    "train_time_sec": 748.4412470832467,
+    "final_loss": 0.06453559026281294,
+    "loss_history": [
+      0.11527449573971267,
+      0.07926525755061044,
+      0.0756358141079545,
+      0.07322264582905759,
+      0.07135049564143021,
+      0.07057425265924798,
+      0.06911157503819619,
+      0.06853545605181119,
+      0.06855508272782859,
+      0.06805905622517706,
+      0.06747218016853444,
+      0.06743851776083565,
+      0.06667911792253582,
+      0.06679454568423267,
+      0.06629513305190027,
+      0.06581891600329143,
+      0.0662488721183732,
+      0.06569229670537588,
+      0.06547111279179907,
+      0.0651454454781408,
+      0.06469886110793067,
+      0.0649079157389764,
+      0.06479742342176345,
+      0.06441646707682018,
+      0.06453559026281294
+    ],
+    "eval_ddim50_cfg2": {
+      "cond_acc": 99.7,
+      "target_conf": 99.54340209960938,
+      "fkd": 2.737209475032742
+    }
+  },
+  "exp2_ablation": {
+    "ablation_epochs": 10,
+    "schedule_and_timesteps": [
+      {
+        "tag": "linear_T200_C64",
+        "schedule": "linear",
+        "timesteps": 200,
+        "n_feat": 64,
+        "num_params": 1918657,
+        "train_time_sec": 280.8435211246833,
+        "final_loss": 0.03902375091933924,
+        "cond_acc": 98.2,
+        "target_conf": 97.9008544921875,
+        "fkd": 2.5136511001061734
+      },
+      {
+        "tag": "linear_T500_C64",
+        "schedule": "linear",
+        "timesteps": 500,
+        "n_feat": 64,
+        "num_params": 1918657,
+        "train_time_sec": 321.9389836252667,
+        "final_loss": 0.03910666368264928,
+        "cond_acc": 99.1,
+        "target_conf": 98.63300933837891,
+        "fkd": 2.574198040172618
+      },
+      {
+        "tag": "cosine_T200_C64",
+        "schedule": "cosine",
+        "timesteps": 200,
+        "n_feat": 64,
+        "num_params": 1918657,
+        "train_time_sec": 310.969653041102,
+        "final_loss": 0.06730969683227377,
+        "cond_acc": 96.7,
+        "target_conf": 96.24897918701171,
+        "fkd": 2.3638708685172816
+      },
+      {
+        "tag": "cosine_T500_C64",
+        "schedule": "cosine",
+        "timesteps": 500,
+        "n_feat": 64,
+        "num_params": 1918657,
+        "train_time_sec": 310.1701892078854,
+        "final_loss": 0.06775448673492314,
+        "cond_acc": 97.5,
+        "target_conf": 97.18176879882813,
+        "fkd": 2.2801993640447336
+      },
+      {
+        "tag": "cosine_T1000_C64",
+        "schedule": "cosine",
+        "timesteps": 1000,
+        "n_feat": 64,
+        "num_params": 1918657,
+        "train_time_sec": 324.512419000268,
+        "final_loss": 0.06754395875952438,
+        "cond_acc": 97.0,
+        "target_conf": 96.48397674560547,
+        "fkd": 2.755673994666367
+      }
+    ],
+    "capacity": [
+      {
+        "tag": "cosine_T500_C32",
+        "schedule": "cosine",
+        "timesteps": 500,
+        "n_feat": 32,
+        "num_params": 606113,
+        "train_time_sec": 150.34501083288342,
+        "final_loss": 0.07287800617707081,
+        "cond_acc": 87.7,
+        "target_conf": 86.07754516601562,
+        "fkd": 3.084616454148815
+      },
+      {
+        "tag": "cosine_T500_C64",
+        "schedule": "cosine",
+        "timesteps": 500,
+        "n_feat": 64,
+        "num_params": 1918657,
+        "train_time_sec": 310.1701892078854,
+        "final_loss": 0.06775448673492314,
+        "cond_acc": 97.5,
+        "target_conf": 97.18176879882813,
+        "fkd": 2.2801993640447336
+      },
+      {
+        "tag": "cosine_T500_C128",
+        "schedule": "cosine",
+        "timesteps": 500,
+        "n_feat": 128,
+        "num_params": 7013633,
+        "train_time_sec": 988.9477147501893,
+        "final_loss": 0.06547160787332772,
+        "cond_acc": 99.5,
+        "target_conf": 99.35030212402344,
+        "fkd": 2.836259132568756
+      }
+    ]
+  },
+  "exp3_samplers": [
+    {
+      "name": "DDPM-500",
+      "sampler": "ddpm",
+      "steps": 500,
+      "latency_ms_per_100": 14626.84829129527,
+      "speedup": 1.0,
+      "cond_acc": 100.0,
+      "target_conf": 99.93881683349609,
+      "fkd": 3.053584476832796
+    },
+    {
+      "name": "DDIM-100",
+      "sampler": "ddim",
+      "steps": 100,
+      "latency_ms_per_100": 2543.2491252819696,
+      "speedup": 5.751244793871145,
+      "cond_acc": 99.7,
+      "target_conf": 99.6196517944336,
+      "fkd": 2.7418598586309315
+    },
+    {
+      "name": "DDIM-50",
+      "sampler": "ddim",
+      "steps": 50,
+      "latency_ms_per_100": 1215.1359721707802,
+      "speedup": 12.03721116507244,
+      "cond_acc": 99.7,
+      "target_conf": 99.54340209960938,
+      "fkd": 2.737209475032742
+    },
+    {
+      "name": "DDIM-20",
+      "sampler": "ddim",
+      "steps": 20,
+      "latency_ms_per_100": 475.08131929983693,
+      "speedup": 30.788093947478202,
+      "cond_acc": 99.7,
+      "target_conf": 99.52577056884766,
+      "fkd": 2.751749575618021
+    },
+    {
+      "name": "DDIM-10",
+      "sampler": "ddim",
+      "steps": 10,
+      "latency_ms_per_100": 238.16801436866322,
+      "speedup": 61.41399100155485,
+      "cond_acc": 99.1,
+      "target_conf": 98.5797119140625,
+      "fkd": 2.6607248355708606
+    },
+    {
+      "name": "DDIM-5",
+      "sampler": "ddim",
+      "steps": 5,
+      "latency_ms_per_100": 114.27927762269974,
+      "speedup": 127.992131168231,
+      "cond_acc": 91.6,
+      "target_conf": 89.99241943359375,
+      "fkd": 3.521238983296371
+    }
+  ],
+  "exp4a_cfg": [
+    {
+      "cfg_scale": 0.0,
+      "cond_acc": 91.5,
+      "target_conf": 90.15498199462891,
+      "fkd": 0.9472442063965048
+    },
+    {
+      "cfg_scale": 0.5,
+      "cond_acc": 97.9,
+      "target_conf": 97.072412109375,
+      "fkd": 1.2575987361680347
+    },
+    {
+      "cfg_scale": 1.0,
+      "cond_acc": 99.1,
+      "target_conf": 98.774365234375,
+      "fkd": 1.8380340549440035
+    },
+    {
+      "cfg_scale": 2.0,
+      "cond_acc": 99.7,
+      "target_conf": 99.54340209960938,
+      "fkd": 2.737209475032742
+    },
+    {
+      "cfg_scale": 4.0,
+      "cond_acc": 99.8,
+      "target_conf": 99.72221527099609,
+      "fkd": 3.685045481654555
+    },
+    {
+      "cfg_scale": 6.0,
+      "cond_acc": 99.9,
+      "target_conf": 99.79276733398437,
+      "fkd": 4.213345302546173
+    }
+  ],
+  "exp4c_inpainting": {
+    "right_half": {
+      "cn_name": "右半残缺",
+      "acc_clean": 91.00000262260437,
+      "acc_damaged": 55.000001192092896,
+      "acc_uncond": 61.000001430511475,
+      "acc_cond": 97.00000286102295,
+      "psnr_uncond": 8.201677967144077,
+      "psnr_cond": 8.240095883249968,
+      "masked_ratio_pct": 50.0
+    },
+    "bottom_half": {
+      "cn_name": "下半漫漶",
+      "acc_clean": 91.00000262260437,
+      "acc_damaged": 50.999999046325684,
+      "acc_uncond": 54.00000214576721,
+      "acc_cond": 94.9999988079071,
+      "psnr_uncond": 7.790158350279586,
+      "psnr_cond": 8.113958375030098,
+      "masked_ratio_pct": 50.0
+    },
+    "wormhole": {
+      "cn_name": "随机虫蛀",
+      "acc_clean": 91.00000262260437,
+      "acc_damaged": 75.0,
+      "acc_uncond": 87.99999952316284,
+      "acc_cond": 95.99999785423279,
+      "psnr_uncond": 9.006817802218483,
+      "psnr_cond": 9.558682087549004,
+      "masked_ratio_pct": 16.670918464660645
+    }
+  }
+}

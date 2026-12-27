@@ -1,0 +1,11 @@
+[project]
+name = "kmnist-diffusion-demo"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "torch>=2.16.0",
+    "torchvision>=0.29.2",
+    "tqdm>=4.70.2",
+]

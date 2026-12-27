@@ -1,0 +1,66 @@
+% Vector TikZ architecture diagram of ConditionalUnet (28x28) for KMNIST Diffusion
+\begin{tikzpicture}[
+    font=\small\sffamily,
+    box/.style={
+        draw=navy!85, fill=softblue, rounded corners=3pt,
+        minimum height=0.92cm, minimum width=2.95cm,
+        align=center, line width=0.8pt
+    },
+    midbox/.style={
+        draw=accent!85, fill=softorange, rounded corners=3pt,
+        minimum height=0.98cm, minimum width=6.1cm,
+        align=center, line width=0.9pt
+    },
+    condbox/.style={
+        draw=teal!80!black, fill=softteal, rounded corners=3pt,
+        minimum height=0.84cm, minimum width=3.45cm,
+        align=center, line width=0.8pt
+    },
+    io/.style={
+        draw=black!65, fill=gray!10, rounded corners=3pt,
+        minimum height=0.86cm, minimum width=1.95cm,
+        align=center, line width=0.75pt
+    },
+    arr/.style={-{Stealth[length=2.3mm]}, line width=0.85pt, draw=black!75},
+    skip/.style={-{Stealth[length=2.3mm]}, line width=0.85pt, dashed, draw=navy!80},
+    film/.style={-{Stealth[length=2.1mm]}, line width=0.8pt, dotted, draw=teal!80!black}
+]
+    % Top conditioning row (symmetric around x=0)
+    \node[condbox] (t_in) at (-4.55, 4.35) {时间步 $t \in \{0,\dots,T{-}1\}$\\{\scriptsize Sinusoidal Emb + MLP}};
+    \node[condbox] (c_in) at (4.55, 4.35) {连续条件向量 $c \in \mathbb{R}^{10}$\\{\scriptsize $c W_c + (1{-}s)e_\varnothing$ + MLP}};
+    \node[condbox, minimum width=3.85cm] (fuse) at (0, 4.35) {融合条件向量 $\mathbf{z}_{\text{cond}} \in \mathbb{R}^{128}$\\{\scriptsize FiLM: $(1+\gamma)\odot h + \beta$}};
+
+    \draw[arr] (t_in.east) -- (fuse.west);
+    \draw[arr] (c_in.west) -- (fuse.east);
+
+    % Encoder & Decoder symmetric columns
+    \node[io]  (xin)  at (-7.25, 2.30) {带噪输入 $x_t$\\{\scriptsize $1 \times 28 \times 28$}};
+    \node[box] (enc1) at (-4.15, 2.30) {InitConv + Enc1\\{\scriptsize ResBlock ($C \times 28 \times 28$)}};
+    \node[box] (enc2) at (-4.15, 0.70) {Down1 + Enc2\\{\scriptsize ResBlock ($2C \times 14 \times 14$)}};
+
+    \node[midbox] (mid) at (0, -1.25) {瓶颈层 Bottleneck ($2C \times 7 \times 7$)\\{\scriptsize ResBlock $\rightarrow$ 4-Head Spatial Self-Attention $\rightarrow$ ResBlock}};
+
+    \node[box] (dec2) at (4.15, 0.70) {Up2 + Dec2\\{\scriptsize ResBlock ($C \times 14 \times 14$)}};
+    \node[box] (dec1) at (4.15, 2.30) {Up1 + Dec1 + OutHead\\{\scriptsize ResBlock ($C \times 28 \times 28$)}};
+    \node[io]  (xout) at (7.25, 2.30) {预测噪声 $\hat{\epsilon}_\theta$\\{\scriptsize $1 \times 28 \times 28$}};
+
+    % Main U-Net arrows
+    \draw[arr] (xin.east) -- (enc1.west);
+    \draw[arr] (enc1.south) -- (enc2.north) node[midway, left, font=\scriptsize] {Stride-2 $\downarrow$};
+    \draw[arr] (enc2.south) |- (mid.west) node[pos=0.25, left, font=\scriptsize] {Stride-2 $\downarrow$};
+    \draw[arr] (mid.east) -| (dec2.south) node[pos=0.75, right, font=\scriptsize] {Nearest $\uparrow 2$};
+    \draw[arr] (dec2.north) -- (dec1.south) node[midway, right, font=\scriptsize] {Nearest $\uparrow 2$};
+    \draw[arr] (dec1.east) -- (xout.west);
+
+    % Skip connections with crisp white-backed labels positioned cleanly
+    \draw[skip] (enc1.east) -- (dec1.west) node[pos=0.5, fill=white, inner sep=2pt, font=\scriptsize, text=navy] {跳跃拼接 Concat ($2C \times 28 \times 28$)};
+    \draw[skip] (enc2.east) -- (dec2.west) node[pos=0.5, fill=white, inner sep=2pt, font=\scriptsize, text=navy] {跳跃拼接 Concat ($4C \times 14 \times 14$)};
+
+    % FiLM modulation bus routed neatly along y = 3.35, dropping cleanly to Enc1, Dec1, and Mid
+    \coordinate (bus) at (0, 3.35);
+    \draw[film] (fuse.south) -- (bus) -| (enc1.north);
+    \draw[film] (bus) -| (dec1.north);
+    \draw[dotted, line width=0.8pt, draw=teal!80!black] (bus) -- (0, 2.55);
+    \draw[dotted, line width=0.8pt, draw=teal!80!black] (0, 2.02) -- (0, 0.96);
+    \draw[film] (0, 0.44) -- (mid.north) node[midway, right=2pt, font=\scriptsize, fill=white, inner sep=1.5pt, text=teal!80!black] {FiLM 注入全部 ResBlock};
+\end{tikzpicture}

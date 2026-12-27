@@ -1,0 +1,37 @@
+# Python & uv
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Dataset cache (auto-downloaded via torchvision)
+data/
+
+# LaTeX build artifacts
+report/*.aux
+report/*.log
+report/*.out
+report/*.toc
+report/*.fls
+report/*.fdb_latexmk
+report/*.synctex.gz
+
+# macOS
+.DS_Store
+
+# Extra submission staging dir
+submission/
+
+# Course materials & local archives
+homework requirement/
+*.zip
+*.tar.gz
+
+# Ablation cache weights & interactive trial outputs
+outputs/cache/
+outputs/demo_*.png
+outputs/try_*.png
+outputs/bench_*.png
+outputs/test_*
+

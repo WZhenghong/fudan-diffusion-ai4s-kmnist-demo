@@ -1,0 +1,370 @@
+\documentclass[zihao=5, a4paper]{ctexart}
+
+% ---------- 页面与排版基础 ----------
+\usepackage[top=1.95cm, bottom=1.95cm, left=2.0cm, right=2.0cm]{geometry}
+\usepackage{amsmath, amssymb, bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, calc}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage[
+    colorlinks=true,
+    linkcolor=navy,
+    citecolor=navy,
+    urlcolor=navy,
+    pdftitle={基于条件扩散模型的古籍草书可控生成与残字修复},
+    pdfauthor={王正弘 (23111520056)},
+    pdfsubject={Fudan Diffusion AI4S Demo Technical Report}
+]{hyperref}
+\pagestyle{plain}
+
+% ---------- 学术配色定义 ----------
+\definecolor{navy}{HTML}{1F4E79}
+\definecolor{accent}{HTML}{C05621}
+\definecolor{softblue}{HTML}{EEF5FC}
+\definecolor{softorange}{HTML}{FDF2E9}
+\definecolor{softteal}{HTML}{EBF7F5}
+\definecolor{codebg}{HTML}{F7F8FA}
+
+% ---------- 标题与章节样式 ----------
+\ctexset{
+    section = {
+        format = \Large\bfseries\sffamily\color{navy},
+        beforeskip = 12pt plus 3pt minus 2pt,
+        afterskip = 6pt plus 2pt
+    },
+    subsection = {
+        format = \large\bfseries\sffamily\color{navy!85!black},
+        beforeskip = 9pt plus 2pt minus 1pt,
+        afterskip = 4pt plus 1pt
+    }
+}
+\captionsetup{font=small, labelfont={bf, color=navy}, skip=5pt}
+\linespread{1.11}
+\setlength{\parskip}{2.5pt}
+
+% ---------- 文档正文 ----------
+\begin{document}
+
+% 顶部学术标题栏
+\begin{center}
+    {\LARGE\bfseries\sffamily\color{navy} 基于条件扩散模型的古籍草书可控生成与残字修复} \\[6pt]
+    {\large\sffamily Conditional Diffusion Models for Controllable Kuzushiji Calligraphy Generation and Damaged Manuscript Restoration} \\[9pt]
+    {\normalsize\bfseries 王正弘} \quad {\normalsize 学号：\texttt{23111520056}} \\[4pt]
+    {\normalsize Fudan Diffusion AI4S 课程 Demo 技术报告（Project \#1）} \\[4pt]
+    {\small\color{black!65} 代码框架：PyTorch 2.16 (Astral \texttt{uv}) \quad|\quad 硬件平台：Apple M3 Max (MPS) \quad|\quad 数据集：Kuzushiji-MNIST ($28 \times 28$)}
+\end{center}
+
+\vspace{2pt}
+\noindent\rule{\textwidth}{0.8pt}
+\vspace{2pt}
+
+\begin{abstract}
+\noindent 扩散概率模型（Diffusion Probabilistic Models）凭借其稳定的似然优化目标与卓越的分布拟合能力，已成为当前生成式人工智能的核心范式。围绕本课程 Project \#1 对扩散模型训练、超参数探索、快速采样与可控生成策略的系统实践要求，本项目选取具备鲜明数字人文背景的日本江户古籍草书变体假名数据集 \textbf{Kuzushiji-MNIST (KMNIST)} 作为研究载体，从零设计并实现了完整的条件扩散模型训推系统。在方法层面，我们构建了针对 $28 \times 28$ 字形优化的轻量化多尺度 \texttt{ConditionalUnet}（1.92M 参数），融合瓶颈层多头空间自注意力、统一连续条件嵌入与 FiLM 仿射调变机制，并集成跨步数自适应缩放的 Linear/Cosine 噪声调度、EMA 权重平滑、DDPM/DDIM 统一采样器、无分类器引导（CFG）以及免训练 RePaint 古籍残损字迹修复算法。在实验层面，我们借助独立训练的 KMNIST 分类特征评估器（测试准确率 $96.45\%$），从训练收敛动态、超参数消融、采样加速折衷与多维控制策略四个维度展开了系统定量与定性评测。结果表明：Cosine 调度在 $T=500, C=64$ 下取得最优特征分布保真度（$\text{FKD}=2.280$）；DDIM 仅需 10 步即可相对 500 步 DDPM 实现 \textbf{61.4$\times$ 推理加速}且保持 \textbf{99.10\% 条件准确率}；CFG 引导清晰展现了类别一致性与分布多样性之间的帕累托权衡；而在右半残缺、下半漫漶与随机虫蛀三种古籍破损场景下，条件引导 RePaint 修复将受损字形的可辨识率分别由 $55.0\%/51.0\%/75.0\%$ 大幅提升至 \textbf{97.0\%/95.0\%/96.0\%}。
+\end{abstract}
+
+\section{引言（Introduction）}
+
+深度生成模型正深刻改变计算机视觉与科学计算的研究范式。与对抗训练易发生模式坍缩的 GAN 以及受限于近似后验表达能力的 VAE 相比，去噪扩散概率模型（DDPM）通过将复杂数据分布的建模分解为一系列逐步去噪的简单高斯转移，实现了极高的样本保真度、模式覆盖率与多模态可控性。
+
+为深入掌握扩散模型从底层张量运算、噪声调度、反向采样到条件控制的完整技术闭环，本项目并未局限于简单的像素图标玩具任务，而是选取兼具几何结构美感与数字人文应用价值的 \textbf{Kuzushiji-MNIST（KMNIST）} 数据集（包含江户时期雕版古籍中的 10 类经典草书平假名：\texttt{お(o)}、\texttt{き(ki)}、\texttt{す(su)}、\texttt{つ(tsu)}、\texttt{な(na)}、\texttt{は(ha)}、\texttt{ま(ma)}、\texttt{や(ya)}、\texttt{れ(re)}、\texttt{を(wo)}，共 60,000 张训练样本与 10,000 张测试样本，单通道 $28 \times 28$ 像素）。相比常规手写数字 MNIST，古籍草书同一假名往往存在多种历史变体（変体仮名）与连笔飞白，分布多模态特性更强，同时极具现实意义的“古籍虫蛀与书页残损修复”场景为验证扩散模型的空间可控性提供了理想载体。
+
+本项目的核心贡献可概括为三点：
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt, topsep=2pt]
+    \item \textbf{模块化、可复现的轻量级扩散工程仓}：基于 Astral \texttt{uv} 管理环境，自动适配 CUDA / Apple MPS / CPU 设备，将训练、多模式推理（网格生成、笔画语义插值、残字修复）与全量自动化消融实验清晰解耦；
+    \item \textbf{统一架构下的多维可控机制}：通过连续条件嵌入与 FiLM 调变，单一 7.3 MB 权重模型无需重训即可同时支持离散类别生成、无分类器引导（CFG）、跨字形连续语义插值及空间掩码引导的古籍残字修复；
+    \item \textbf{定量与定性并重的系统实验评估}：构建独立 KMNIST 特征评估器，引入条件准确率（Cond-Acc）与特征空间弗雷歇距离（FKD）指标，完整覆盖课程任务要求的训练、超参数消融、DDPM vs.\ DDIM 采样与控制策略四大核心评测。
+\end{enumerate}
+
+% =====================================================================
+\section{方法论（Methodology）}
+% =====================================================================
+
+\subsection{前向扩散过程与自适应噪声调度}
+
+设真实古籍字形样本为 $x_0 \sim q(x_0)$，经线性归一化映射至区间 $[-1, 1]^{1 \times 28 \times 28}$。采用 0 起始离散时间步索引 $t \in \{0, 1, \dots, T-1\}$，前向扩散过程通过马尔可夫链逐步向图像注入高斯噪声：
+\begin{equation}
+    q(x_t \mid x_{t-1}) = \mathcal{N}\!\left(x_t;\, \sqrt{1 - \beta_t}\, x_{t-1},\, \beta_t \mathbf{I}\right),
+\end{equation}
+其中 $\{\beta_t\}_{t=0}^{T-1} \subset (0, 1)$ 为预设方差调度序列。令 $\alpha_t = 1 - \beta_t$ 与累积信号保留系数 $\bar{\alpha}_t = \prod_{s=0}^{t} \alpha_s$（约定边界 $\bar{\alpha}_{-1} \equiv 1$），借助高斯分布的可加性，可由 $x_0$ 一步闭式采样任意时刻的带噪图像 $x_t$：
+\begin{equation}
+    x_t = \sqrt{\bar{\alpha}_t}\, x_0 + \sqrt{1 - \bar{\alpha}_t}\, \epsilon, \qquad \epsilon \sim \mathcal{N}(\mathbf{0}, \mathbf{I}).
+    \label{eq:q_sample}
+\end{equation}
+
+为系统考察方差调度对笔画结构学习的影响，我们实现了两种噪声调度方案：
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt, topsep=2pt]
+    \item \textbf{跨步数自适应 Linear 调度}：为保证不同总步数 $T \in \{200, 500, 1000\}$ 下末端信噪比均稳定收敛至纯高斯噪声（$\bar{\alpha}_{T-1} \approx 0$），按比例因子 $\kappa = 1000/T$ 缩放线性端点，使 $\beta_t$ 从 $\min(10^{-4}\kappa, 0.999)$ 线性递增至 $\min(0.02\kappa, 0.999)$；
+    \item \textbf{Cosine 调度}（Nichol \& Dhariwal, 2021）：为避免 Linear 调度在中后期过快摧毁低分辨率笔画结构，通过余弦函数构造平滑衰减的 $\bar{\alpha}_t$：
+    \begin{equation}
+        \bar{\alpha}_t = \frac{f(t+1)}{f(0)}, \quad f(k) = \cos^2\!\left(\frac{k/T + s}{1 + s}\cdot \frac{\pi}{2}\right), \quad \beta_t = \mathrm{clip}\!\left(1 - \frac{\bar{\alpha}_t}{\bar{\alpha}_{t-1}},\, 10^{-4},\, 0.999\right),
+        \label{eq:cosine}
+    \end{equation}
+    其中平滑偏移超参数 $s = 0.008$。如后续图~\ref{fig:ablation}(a) 所示，Cosine 调度在 $t/T \in [0.2, 0.7]$ 区间显著保留了更多结构信号。
+\end{itemize}
+
+\subsection{网络架构：融合自注意力与 FiLM 调变的 \texttt{ConditionalUnet}}
+
+针对 $28 \times 28$ 像素的整除特性（$28 = 7 \times 2^2$），我们设计了零尺度拼接误差的对称 U-Net 噪声预测网络 $\epsilon_\theta(x_t, t, c)$，整体数据流如图~\ref{fig:arch} 所示：
+
+\begin{figure}[H]
+    \centering
+    \resizebox{0.97\textwidth}{!}{\input{arch_tikz.tex}}
+    \caption{面向 $28 \times 28$ 古籍草书扩散生成的 \texttt{ConditionalUnet} 网络架构与 FiLM 仿射条件调变机制。}
+    \label{fig:arch}
+\end{figure}
+
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt, topsep=2pt]
+    \item \textbf{多尺度空间拓扑}：编码器经初始 $3\times 3$ 卷积与两级步长卷积（Stride-2）将特征图依次下采样为 $C\times 28\times 28 \to 2C\times 14\times 14 \to 2C\times 7\times 7$；在 $7\times 7$ 瓶颈层仅含 49 个空间 token，我们嵌入 \textbf{4-Head 空间多头自注意力模块}，以极低计算开销建立全字幅的长程笔画依赖（这对局部缺损残字修复尤为关键）；解码器采用“最近邻上采样 + $3\times 3$ 卷积”替代转置卷积以彻底消除棋盘格伪影，并与同尺度编码特征执行跳跃拼接（Concat）。基准配置 $C=64$ 下总参数量为 \textbf{1,918,657（1.92M）}。
+    \item \textbf{统一连续条件嵌入与 FiLM 调变}：时间步 $t$ 经正弦位置编码（Sinusoidal Embedding）与两层 MLP 映射为 $e_t \in \mathbb{R}^{128}$。对于类别条件，我们引入连续向量接口 $c \in \mathbb{R}^{10}$、可学习类别嵌入矩阵 $W_c \in \mathbb{R}^{10 \times 128}$ 以及专用无条件嵌入 $e_\varnothing \in \mathbb{R}^{128}$，令条件权重和 $s = \mathrm{clip}(\sum_{j=0}^{9} c_j,\, 0,\, 1)$，构造统一条件表示：
+    \begin{equation}
+        e_{\text{cond}}(c) = \mathrm{MLP}\!\Big(c\, W_c + (1 - s)\, e_\varnothing\Big).
+        \label{eq:unified_cond}
+    \end{equation}
+    该设计天然统一了三种推理形态：(1) 单类别 One-hot $c = e_y$（$s=1$）精确激活第 $y$ 类字形嵌入；(2) 零向量 $c = \mathbf{0}_{10}$（$s=0$）精确回退至无条件嵌入 $e_\varnothing$ 以支持 CFG；(3) 凸组合 $c = (1-\alpha)e_{y_1} + \alpha e_{y_2}$（$s=1$）在不引入无条件噪声的前提下实现两类草书的平滑语义插值。随后将 $[e_t; e_{\text{cond}}(c)]$ 融合为 $\mathbf{z}_{\text{cond}} \in \mathbb{R}^{128}$，经线性层为每个残差块生成缩放与偏移向量 $(\gamma, \beta)$，施加特征级仿射调变（FiLM）：$\tilde{h} = \mathrm{GroupNorm}(h) \odot (1 + \gamma) + \beta$。
+\end{enumerate}
+
+\subsection{训练目标、EMA 平滑与反向采样算法（DDPM / DDIM）}
+
+\paragraph{训练优化与 EMA} 采用简化的噪声预测均方误差目标函数，并在训练过程中以概率 $p_{\text{uncond}} = 0.1$ 随机将条件向量置零（$c \leftarrow \mathbf{0}_{10}$），使单个网络同时学习条件与无条件分数函数：
+\begin{equation}
+    \mathcal{L}_{\text{simple}}(\theta) = \mathbb{E}_{x_0, y, t, \epsilon} \Big[\big\| \epsilon - \epsilon_\theta(\sqrt{\bar{\alpha}_t} x_0 + \sqrt{1-\bar{\alpha}_t}\epsilon,\, t,\, \tilde{c}) \big\|_2^2\Big].
+\end{equation}
+优化器采用 AdamW（余弦退火学习率 + 梯度裁剪 $\|\nabla\|_2 \le 1.0$），并持续维护衰减系数为 $0.995$ 的指数移动平均（EMA）影子权重 $\theta_{\text{EMA}} \leftarrow 0.995\,\theta_{\text{EMA}} + 0.005\,\theta$ 用于最终推理与权重保存，显著提升笔画边缘清晰度。
+
+\paragraph{反向采样：DDPM 与 DDIM} 在推理阶段，首先由当前噪声预测 $\hat{\epsilon}$ 反解干净图像估计并施加动态范围裁剪 $\hat{x}_0 = \mathrm{clip}\!\big((x_t - \sqrt{1-\bar{\alpha}_t}\hat{\epsilon}) / \sqrt{\bar{\alpha}_t},\, -1,\, 1\big)$（防止高引导系数下数值发散）。
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt, topsep=2pt]
+    \item \textbf{DDPM 随机马尔可夫采样}：沿全部 $T$ 步反向迭代，按后验分布 $q(x_{t-1} \mid x_t, \hat{x}_0)$ 采样：
+    \begin{equation}
+        x_{t-1} = \frac{\sqrt{\bar{\alpha}_{t-1}}\beta_t}{1 - \bar{\alpha}_t}\hat{x}_0 + \frac{\sqrt{\alpha_t}(1 - \bar{\alpha}_{t-1})}{1 - \bar{\alpha}_t}x_t + \sigma_t z, \qquad \sigma_t^2 = \frac{1 - \bar{\alpha}_{t-1}}{1 - \bar{\alpha}_t}\beta_t, \quad z \sim \mathcal{N}(\mathbf{0}, \mathbf{I}).
+    \end{equation}
+    \item \textbf{DDIM 非马尔可夫确定性加速采样}（Song et al., 2021）：在 $\{0, \dots, T-1\}$ 上均匀抽取长度为 $S \ll T$ 的降序子序列 $\{\tau_S, \dots, \tau_1\}$（令 $\tau_0 = -1$），取确定性参数 $\eta = 0$ 并利用裁剪一致有效噪声 $\hat{\epsilon}_{\text{eff}} = (x_{\tau_i} - \sqrt{\bar{\alpha}_{\tau_i}}\hat{x}_0)/\sqrt{1 - \bar{\alpha}_{\tau_i}}$，实现大步长跳转：
+    \begin{equation}
+        x_{\tau_{i-1}} = \sqrt{\bar{\alpha}_{\tau_{i-1}}}\, \hat{x}_0 + \sqrt{1 - \bar{\alpha}_{\tau_{i-1}}}\, \hat{\epsilon}_{\text{eff}}.
+        \label{eq:ddim}
+    \end{equation}
+\end{itemize}
+
+\subsection{双重可控策略：无分类器引导（CFG）与 RePaint 古籍残字修复}
+
+\paragraph{语境控制（CFG）} 推理时通过单次批次拼接（Batch Concatenation）并行计算条件预测 $\epsilon_\theta(x_t, t, c)$ 与无条件预测 $\epsilon_\theta(x_t, t, \mathbf{0})$，按引导强度 $w \ge 0$ 线性外推：
+\begin{equation}
+    \tilde{\epsilon}_\theta(x_t, t, c) = (1 + w)\,\epsilon_\theta(x_t, t, c) - w\,\epsilon_\theta(x_t, t, \mathbf{0}).
+    \label{eq:cfg}
+\end{equation}
+
+\paragraph{空间掩码控制（免训练 RePaint 古籍残字修复）} 给定受损古籍参考图像 $x_0^{\text{ref}}$ 与二值完好掩码 $M \in \{0, 1\}^{1\times 28\times 28}$（$M=1$ 表示完好墨迹，$M=0$ 表示虫蛀或残缺区域），无需任何微调，在每步反向去噪 $t \to t-1$ 中同步执行“未知区去噪”与“已知区前向加噪投影”的融合，并引入 $U=3$ 次局部重采样回跳（Harmonization）以消除边界接缝：
+\begin{align}
+    x_{t-1}^{\text{known}} &\sim \mathcal{N}\!\left(\sqrt{\bar{\alpha}_{t-1}}\, x_0^{\text{ref}},\; (1 - \bar{\alpha}_{t-1})\mathbf{I}\right), \qquad
+    x_{t-1}^{\text{unknown}} \sim p_\theta(x_{t-1} \mid x_t, c), \nonumber \\
+    x_{t-1} &= M \odot x_{t-1}^{\text{known}} + (1 - M) \odot x_{t-1}^{\text{unknown}}, \qquad
+    x_t \leftarrow \sqrt{1-\beta_t}\, x_{t-1} + \sqrt{\beta_t}\,\epsilon \;\; (\text{若 } u < U{-}1).
+    \label{eq:repaint}
+\end{align}
+在末步 $t=0$ 直接令 $x_0^{\text{known}} = x_0^{\text{ref}}$，确保完好区域墨迹像素零失真保留。
+
+% =====================================================================
+\section{实验与分析（Experiments）}
+% =====================================================================
+
+\subsection{实验配置与客观定量评测指标}
+
+全部实验均在本地 \textbf{Apple M3 Max}（统一内存 128 GB，PyTorch 2.16.0 \texttt{mps} 后端）上基于 Astral \texttt{uv}（Python 3.12）真实执行，推理耗时均经 \texttt{torch.mps.synchronize()} 严格同步后取三次均值。
+
+为避免仅凭主观肉眼观察，我们预先在 KMNIST 训练集上独立训练了一个轻量级 3 阶段卷积特征评估器 \texttt{KMNISTClassifier}（测试集准确率达 \textbf{96.45\%}），为每组实验均衡生成 $1,000$ 张测试样本（每类 100 张）并计算两项客观定量指标：
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt, topsep=2pt]
+    \item \textbf{条件生成准确率（Cond-Acc, \% $\uparrow$）}：评估器对生成样本预测类别与指定条件标签一致的比例，衡量语义可控性；
+    \item \textbf{特征空间弗雷歇距离（FKD $\downarrow$）}：在评估器倒数第二层 128 维深层特征空间计算真实测试集 $(\mu_r, \Sigma_r)$ 与生成集 $(\mu_g, \Sigma_g)$ 之间的 Fr\'echet 距离 $\text{FKD} = \|\mu_r - \mu_g\|_2^2 + \mathrm{Tr}(\Sigma_r + \Sigma_g - 2(\Sigma_r \Sigma_g)^{1/2})$，同时衡量样本保真度与模式多样性。将真实测试集对半切分测得理论下界为 $\text{FKD}_{\text{real}} = \mathbf{0.0758}$。
+\end{itemize}
+
+\subsection{实验一：主模型训练收敛动态与字形演进（Training）}
+
+主力交付模型采用默认配置（Cosine 调度、$T=500$、基础通道 $C=64$、Batch Size $128$、初始学习率 $3\times 10^{-4}$、条件丢弃率 $p_{\text{uncond}}=0.1$）完整训练 25 轮（共 11,700 次梯度更新，总耗时 $748.4\text{ s}$，保存权重 \texttt{weights/kmnist\_ddpm\_best.pth} 仅 7.3 MB）。
+
+图~\ref{fig:train} 展示了训练损失曲线及固定同一组初始高斯噪声下，10 类古籍草书在 Epoch 1 / 4 / 8 / 15 / 25 的逐步成形过程。可见：Epoch 1 时 MSE 损失处于 $0.11527$，生成结果仅为模糊墨团与断裂笔痕；至 Epoch 4（Loss $0.07322$）各类假名主干轮廓迅速确立；Epoch 8–15 阶段笔画粗细、连笔飞白与纸面留白愈发洁净；终轮 Epoch 25 收敛至 \textbf{0.06454}，在默认 DDIM-50 ($w=2.0$) 评测下达到 \textbf{99.70\% 条件准确率}，且背景无噪点、字迹呈现浓郁的江户木刻草书质感。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{../outputs/figures/fig1_training_dynamics.png}
+    \caption{主模型训练动态分析（为便于阅读，所有古籍字形均反色呈现为白底黑墨）。(a) 25 轮训练 MSE 损失平滑收敛曲线；(b) 固定初始噪声下 10 类古籍假名随训练轮次逐步清晰化的演进矩阵（DDIM-50 步，$w=2.0$）。}
+    \label{fig:train}
+\end{figure}
+
+\subsection{实验二：超参数消融探索（Hyper-parameter Exploration）}
+
+为公平比较核心超参数的影响，我们在统一 10 轮训练预算（$lr=3\times 10^{-4}$，DDIM-50，$w=2.0$ 评测）下设计了两组控制变量消融实验：(1) 噪声调度（Linear vs.\ Cosine）与总扩散步数 $T \in \{200, 500, 1000\}$；(2) U-Net 通道宽度 $C \in \{32, 64, 128\}$。定量汇总见表~\ref{tab:ablation} 与图~\ref{fig:ablation}。
+
+\begin{table}[H]
+\centering
+\caption{超参数控制变量消融实验定量对比（统一训练 10 轮，DDIM-50 步，$w=2.0$，评测样本数 $N=1,000$）。}
+\label{tab:ablation}
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{模型配置} & \textbf{参数量 (M)} & \textbf{训练耗时 (s)} & \textbf{终轮 Loss} & \textbf{Cond-Acc (\%) $\uparrow$} & \textbf{置信度 (\%)} & \textbf{FKD $\downarrow$} \\
+\midrule
+\multicolumn{7}{l}{\textit{(a) 噪声调度与总扩散步数 $T$ 消融（固定 $C=64$）}} \\
+Linear, $T=200$, $C=64$  & 1.92 & 280.8 & 0.03902 & 98.20 & 97.90 & 2.514 \\
+Linear, $T=500$, $C=64$  & 1.92 & 321.9 & 0.03911 & 99.10 & 98.63 & 2.574 \\
+Cosine, $T=200$, $C=64$  & 1.92 & 311.0 & 0.06731 & 96.70 & 96.25 & 2.364 \\
+\textbf{Cosine, $T=500$, $C=64$} & \textbf{1.92} & \textbf{310.2} & 0.06775 & 97.50 & 97.18 & \textbf{2.280} \\
+Cosine, $T=1000$, $C=64$ & 1.92 & 324.5 & 0.06754 & 97.00 & 96.48 & 2.756 \\
+\midrule
+\multicolumn{7}{l}{\textit{(b) U-Net 基础通道容量 $C$ 消融（固定 Cosine, $T=500$）}} \\
+Cosine, $T=500$, $C=32$  & 0.61 & 150.3 & 0.07288 & 87.70 & 86.08 & 3.085 \\
+\textbf{Cosine, $T=500$, $C=64$} & \textbf{1.92} & \textbf{310.2} & 0.06775 & 97.50 & 97.18 & \textbf{2.280} \\
+Cosine, $T=500$, $C=128$ & 7.01 & 988.9 & 0.06547 & \textbf{99.50} & \textbf{99.35} & 2.836 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{../outputs/figures/fig2_hyperparam_ablation.png}
+    \caption{超参数消融结果可视化。(a) Linear 与 Cosine 调度的信号保留系数 $\bar{\alpha}_t$ 理论对比；(b) 不同噪声调度与扩散步数 $T$ 对 FKD 与 Cond-Acc 的影响；(c) U-Net 通道容量 $C$ 缩放对分布质量与准确率的权衡。}
+    \label{fig:ablation}
+\end{figure}
+
+由表~\ref{tab:ablation} 与图~\ref{fig:ablation} 可提炼出三项极具启发性的发现：
+\begin{enumerate}[leftmargin=1.8em, itemsep=2pt, topsep=2pt]
+    \item \textbf{为什么 Linear 损失更低但 Cosine 分布质量（FKD）显著更优？} Linear 组终轮 MSE Loss（$\approx 0.039$）表面低于 Cosine 组（$\approx 0.067$），但 Cosine 在 $T=200/500$ 上均取得了更低的 FKD（最优 \textbf{2.280} vs.\ $2.574$）。根源在于图~\ref{fig:ablation}(a) 揭示的信噪比分配差异：Linear 调度在 $t/T > 0.6$ 后即迅速坍缩至纯噪声（$\bar{\alpha}_t \approx 0$），这些近纯噪时刻预测 $\epsilon$ 极其容易从而人为拉低了全步平均 MSE，却浪费了大量训练容量；相反，Cosine 调度将更多时间步分配给中、高信噪比的笔画成形关键阶段，虽提高了平均噪声预测难度，却换来了更逼真的古籍分布覆盖。
+    \item \textbf{扩散步数 $T$ 的折衷}：在 10 轮有限训练预算下，$T=500$ 较 $T=200$ 提供了更细粒度的去噪轨迹（FKD 从 $2.364$ 降至 $2.280$，Acc 提升至 $97.50\%$）；而增至 $T=1000$ 时，每个离散时间步获得的采样更新次数减半，导致有限轮次内收敛欠充分（FKD 升至 $2.756$）。
+    \item \textbf{网络容量 $C$ 的效率—质量拐点}：$C=32$（0.61M 参数）表达能力不足，准确率跌至 $87.70\%$ 且 FKD 恶化至 $3.085$；$C=64$（1.92M）一举将准确率提升近 10 个百分点并获得全局最低 FKD；进一步扩大至 $C=128$（7.01M）虽使准确率达 $99.50\%$，但训练耗时激增 \textbf{3.2$\times$}（988.9 s），且更锐利的条件拟合在固定 $w=2.0$ 下放大了模式收缩（FKD 回升至 $2.836$）。因此 \texttt{Cosine + T=500 + C=64} 为轻量化 Demo 的最优帕累托配置。
+\end{enumerate}
+
+\subsection{实验三：采样算法对比——DDPM 与 DDIM（Sampling Algorithms）}
+
+固定加载主力权重 \texttt{weights/kmnist\_ddpm\_best.pth} 与完全相同的初始高斯噪声 $x_{T-1}$，我们系统评测了标准 500 步 DDPM 与确定性 DDIM（$\eta=0$，步数 $S \in \{100, 50, 20, 10, 5\}$）的推理耗时、加速比及生成质量（表~\ref{tab:samplers} 与图~\ref{fig:samplers}）。
+
+\begin{table}[H]
+\centering
+\caption{DDPM 与不同步数 DDIM 采样算法的速度—质量帕累托评测（Batch=100 同步测速，$w=2.0$，$N=1,000$）。}
+\label{tab:samplers}
+\small
+\begin{tabular}{lccccc}
+\toprule
+\textbf{采样算法} & \textbf{去噪步数 $S$} & \textbf{单批次耗时 (ms / 100张)} & \textbf{相对加速比 $\uparrow$} & \textbf{Cond-Acc (\%) $\uparrow$} & \textbf{FKD $\downarrow$} \\
+\midrule
+DDPM-500 & 500 & 14626.8 & 1.0$\times$ & \textbf{100.00} & 3.054 \\
+DDIM-100 & 100 & 2543.2  & 5.8$\times$ & 99.70 & 2.742 \\
+DDIM-50  & 50  & 1215.1  & 12.0$\times$ & 99.70 & 2.737 \\
+DDIM-20  & 20  & 475.1   & 30.8$\times$ & 99.70 & 2.752 \\
+\textbf{DDIM-10}  & \textbf{10}  & \textbf{238.2}   & \textbf{61.4$\times$} & \textbf{99.10} & \textbf{2.661} \\
+DDIM-5   & 5   & 114.3   & 128.0$\times$ & 91.60 & 3.521 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.97\textwidth]{../outputs/figures/fig3_ddpm_vs_ddim.png}
+    \caption{DDPM 与不同步数 DDIM 采样对比。(a) 锁定同一组初始高斯噪声的去噪结果，可见 DDIM 在 100 步至 10 步间保持高度一致的字形拓扑结构，而 DDIM-5 步出现离散化糊化；(b) 推理延迟与加速比；(c) FKD 与 Cond-Acc 随步数折衷曲线。}
+    \label{fig:samplers}
+\end{figure}
+
+实验清晰验证了 DDIM 非马尔可夫确定性常微分方程（Probability Flow ODE）轨迹的三大优势：
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt, topsep=2pt]
+    \item \textbf{显著的推理加速}：由于无需逐步注入随机扰动，DDIM-50 实现 \textbf{12.0$\times$} 加速（单张仅 12 ms），DDIM-10 更实现 \textbf{61.4$\times$} 加速（100 张仅 238 ms）且维持高达 \textbf{99.10\%} 的条件准确率与最低 FKD（2.661）；
+    \item \textbf{极强的轨迹一致性}：图~\ref{fig:samplers}(a) 中，由同一初始噪声出发，DDIM-100 / 50 / 20 / 10 几乎收敛到同一套草书字形变体（而随机 DDPM 因每步注入新随机噪声落入不同字形模式）；
+    \item \textbf{极少步数下的离散化悬崖}：当步数进一步压缩至 $S=5$ 时，一阶欧拉步长过大导致 ODE 截断误差剧增，出现明显墨块粘连与伪影（如 \texttt{な}、\texttt{は}、\texttt{ま}），准确率骤降至 $91.60\%$、FKD 恶化至 $3.521$。综合考虑质量与速度，$S \in [20, 50]$ 为最佳交互推理区间。
+\end{itemize}
+
+\subsection{实验四：多维控制策略评估（Control Strategy）}
+
+\subsubsection{无分类器引导强度（CFG Scale \texorpdfstring{$w$}{w}）的保真度—多样性权衡}
+
+在 DDIM-50 步下扫描引导强度 $w \in \{0.0, 0.5, 1.0, 2.0, 4.0, 6.0\}$，定量与视觉结果如图~\ref{fig:cfg} 及表~\ref{tab:cfg} 所示。
+
+\begin{table}[H]
+\centering
+\caption{无分类器引导强度 $w$ 对条件一致性与特征分布距离的定量影响（DDIM-50 步，$N=1,000$）。}
+\label{tab:cfg}
+\small
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{引导强度 $w$} & $0.0$（无引导） & \textbf{$0.5$} & \textbf{$1.0$} & $2.0$ & $4.0$ & $6.0$ \\
+\midrule
+Cond-Acc (\% $\uparrow$) & 91.50 & 97.90 & 99.10 & 99.70 & 99.80 & \textbf{99.90} \\
+目标类平均置信度 (\%)     & 90.15 & 97.07 & 98.77 & 99.54 & 99.72 & 99.79 \\
+FKD 距离 ($\downarrow$)   & \textbf{0.947} & \textbf{1.258} & 1.838 & 2.737 & 3.685 & 4.213 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{../outputs/figures/fig4_cfg_analysis.png}
+    \caption{无分类器引导（CFG）强度消融。(a) 随 $w$ 递增，字迹由模糊发散（$w=0$）迅速收束为端正清晰的经典草书（$w=1.0\text{--}2.0$），而在过高引导（$w=6.0$）下呈现过饱和粗墨倾向；(b) Cond-Acc 与 FKD 的经典保真度—多样性权衡曲线。}
+    \label{fig:cfg}
+\end{figure}
+
+该组结果完美复现了 CFG 的理论规律：当 $w=0.0$ 时，模型仅依赖弱条件嵌入，分布覆盖最广（$\text{FKD}=\mathbf{0.947}$，逼近真实分布），但约 $8.5\%$ 样本存在笔划含糊或类别漂移（如第 7、9、10 列）；仅施加轻微引导 $w=0.5\text{--}1.0$ 即可将准确率大幅拉升至 $97.90\%\text{--}99.10\%$ 且维持极低 FKD（$1.258\text{--}1.838$）；而当 $w \ge 4.0$ 时，条件得分项过度主导采样轨迹，促使样本向各类高密度典型原型坍缩、笔画增粗且变体多样性下降，致使 FKD 单调升至 $4.213$。
+
+\subsubsection{连续条件嵌入空间笔画语义插值}
+
+借助公式~(\ref{eq:unified_cond}) 的连续条件向量设计，图~\ref{fig:interp} 展示了 4 组不同假名对（\texttt{お$\to$ま}、\texttt{き$\to$れ}、\texttt{す$\to$な}、\texttt{は$\to$を}）在锁定初始噪声下沿 $\alpha \in [0, 1]$ 线性过渡的生成轨迹。可见模型并未发生生硬的像素淡入淡出，而是实现了符合书写逻辑的\textbf{笔画拓扑形变}（如 \texttt{お} 的左下回环逐渐解耦叠加为 \texttt{ま} 的三横结构，\texttt{は} 的双弧平滑扭转为 \texttt{を} 的折笔），证明了所学习到的条件流形具备良好的语义连续性。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.86\textwidth]{../outputs/figures/fig5_semantic_interpolation.png}
+    \caption{四组古籍草书字形在连续条件嵌入空间内的平滑语义插值结果（DDIM-50 步，$w=2.0$）。}
+    \label{fig:interp}
+\end{figure}
+
+\subsubsection{空间掩码引导：基于 RePaint 的古籍残损字迹修复}
+
+最后，我们在真实 KMNIST 测试集随机抽取 100 个均衡字样（每类 10 字，完好时分类器基准准确率 $91.0\%$），构造三种古籍文献常见物理破损掩码——\textbf{书页右半残缺}（缺损 $50.0\%$）、\textbf{下半墨迹漫漶}（缺损 $50.0\%$）与\textbf{随机虫蛀孔洞}（缺损 $16.7\%$），对比破损输入、无条件 RePaint 与类别引导 RePaint（$U=3, w=2.0$）的修复性能（表~\ref{tab:inpaint} 与图~\ref{fig:inpaint}）。
+
+\begin{table}[H]
+\centering
+\caption{三种古籍物理破损模式下的免训练 RePaint 修复定量评测（100 个真实测试字样，$U=3$，完好基准 Acc=$91.0\%$）。}
+\label{tab:inpaint}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{破损模式} & \textbf{缺损 (\%)} & \textbf{受损识别 (\%)} & \textbf{无条件修复 (\%)} & \textbf{条件修复 (\% $\uparrow$)} & \textbf{PSNR (无/有, dB)} \\
+\midrule
+书页右半残缺 (\texttt{right\_half})  & 50.0 & 55.0 & 61.0 & \textbf{97.0} (+42.0) & 8.20 / \textbf{8.24} \\
+下半墨迹漫漶 (\texttt{bottom\_half}) & 50.0 & 51.0 & 54.0 & \textbf{95.0} (+44.0) & 7.79 / \textbf{8.11} \\
+随机古籍虫蛀 (\texttt{wormhole})     & 16.7 & 75.0 & 88.0 & \textbf{96.0} (+21.0) & 9.01 / \textbf{9.56} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+表~\ref{tab:inpaint} 与图~\ref{fig:inpaint} 生动揭示了语义先验与扩散生成的协同价值：
+\begin{itemize}[leftmargin=1.6em, itemsep=2pt, topsep=2pt]
+    \item \textbf{局部虫蛀修复}：当缺损比例较小（$16.7\%$）时，即使不告知字元类别，无条件 RePaint 也能依据残存笔画上下文将识别率由 $75.0\%$ 恢复至 $88.0\%$；加入类别条件后进一步跃升至 \textbf{96.0\%}（缺损区 PSNR 达 9.56 dB），几乎无痕复原原碑墨迹；
+    \item \textbf{大面积半幅残缺修复}：当半数笔画完全缺失（$50.0\%$）时，残字存在多解歧义，无条件修复虽能补出自然连贯的假名笔画，却常漂移至其他形近字（如图~\ref{fig:inpaint}(a) 第 2 列 \texttt{き}、图~(b) 第 5 列 \texttt{な}），准确率仅微升至 $54\%\text{--}61\%$；而引入古籍文意/类别先验后，条件引导 RePaint 在严格贴合残存墨迹边界的同时精准还原目标古字结构，将可辨识率一举拉升至 \textbf{95.0\%--97.0\%}（净提升超过 42 个百分点）。
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.67\textwidth]{../outputs/figures/fig6_inpainting_restoration.png}
+    \caption{三种古籍残损模式下的免训练 RePaint 扩散修复视觉对比（暖朱砂色区域表示缺失掩码，$U=3$）。}
+    \label{fig:inpaint}
+\end{figure}
+
+% =====================================================================
+\section{结论与展望（Conclusion）}
+% =====================================================================
+
+本项目围绕 Kuzushiji-MNIST 古籍草书生成与残字修复任务，完整走通了扩散模型的数学建模、PyTorch 工程架构、超参数消融、快速采样加速与多维可控推理闭环。所有实测结果高度印证了扩散生成的核心理论规律：Cosine 噪声调度通过优化中高信噪比步长分配显著优于传统 Linear 调度；DDIM 在保证字形拓扑一致性的前提下实现了数十倍的推理加速；CFG 引导强度在 $w \in [0.5, 2.0]$ 区间取得语义精准度与分布多样性的最佳平衡；而结合 RePaint 空间投影策略则充分展现了预训练扩散先验在数字人文古籍修复中的即插即用潜力。未来可进一步将本框架扩展至 Kuzushiji-49 / Kuzushiji-Kanji 大字表，或结合潜在扩散模型（Latent Diffusion）实现高分辨率整页古籍文献的端到端智能修补。
+
+\begin{thebibliography}{9}
+\footnotesize
+\setlength{\itemsep}{2pt}
+\bibitem{ho2020ddpm} J. Ho, A. Jain, and P. Abbeel, ``Denoising Diffusion Probabilistic Models,'' in \textit{Advances in Neural Information Processing Systems (NeurIPS)}, 2020.
+\bibitem{song2021ddim} J. Song, C. Meng, and S. Ermon, ``Denoising Diffusion Implicit Models,'' in \textit{International Conference on Learning Representations (ICLR)}, 2021.
+\bibitem{nichol2021improved} A. Q. Nichol and P. Dhariwal, ``Improved Denoising Diffusion Probabilistic Models,'' in \textit{International Conference on Machine Learning (ICML)}, 2021.
+\bibitem{ho2022cfg} J. Ho and T. Salimans, ``Classifier-Free Diffusion Guidance,'' in \textit{NeurIPS Workshop on Deep Generative Models and Downstream Applications}, 2021.
+\bibitem{lugmayr2022repaint} A. Lugmayr, M. Danelljan, A. Romero, F. Yu, R. Timofte, and L. Van Gool, ``RePaint: Inpainting using Denoising Diffusion Probabilistic Models,'' in \textit{IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}, 2022.
+\bibitem{clanuwat2018kmnist} T. Clanuwat, M. Bober-Irizar, A. Kitamoto, A. Lamb, K. Yamamoto, and D. Ha, ``Deep Learning for Classical Japanese Literature,'' \textit{arXiv preprint arXiv:1812.01718}, 2018.
+\end{thebibliography}
+
+\end{document}
